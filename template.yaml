@@ -1,0 +1,168 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Infraestrutura serverless para processamento automatizado de documentos
+  via S3 + Lambda + DynamoDB
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: processar-documentos
+    Description: Nome do projeto para nomear recursos
+
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, test, prod]
+    Description: Ambiente de deploy
+
+  LambdaMemorySize:
+    Type: Number
+    Default: 128
+    MinValue: 128
+    MaxValue: 1024
+    Description: Memória da função Lambda em MB
+
+  LambdaTimeout:
+    Type: Number
+    Default: 30
+    MinValue: 3
+    MaxValue: 300
+    Description: Timeout da função Lambda em segundos
+
+Globals:
+  Function:
+    Timeout: !Ref LambdaTimeout
+    MemorySize: !Ref LambdaMemorySize
+    Runtime: python3.13
+    Architectures:
+      - arm64
+    Environment:
+      Variables:
+        DYNAMODB_TABLE: !Ref TabelaDocumentos
+        BUCKET_NAME: !Ref BucketDocumentos
+        LOG_LEVEL: INFO
+
+Resources:
+  # ──────────────────────────────────────────────
+  # Bucket S3 para armazenamento dos documentos
+  # ──────────────────────────────────────────────
+  BucketDocumentos:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${ProjectName}-${Environment}-documentos"
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpurgoVersoesAntigas
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - TransitionInDays: 30
+                StorageClass: STANDARD_IA
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 180
+
+  # ──────────────────────────────────────────────
+  # Tabela DynamoDB para armazenar dados processados
+  # ──────────────────────────────────────────────
+  TabelaDocumentos:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-${Environment}"
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+        - AttributeName: tipo
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: TipoIndex
+          KeySchema:
+            - AttributeName: tipo
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  # ──────────────────────────────────────────────
+  # Role IAM para a função Lambda
+  # ──────────────────────────────────────────────
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-${Environment}-lambda-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: AcessoS3Documentos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: !Sub "${BucketDocumentos.Arn}/*"
+        - PolicyName: AcessoDynamoDB
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                Resource: !GetAtt TabelaDocumentos.Arn
+
+  # ──────────────────────────────────────────────
+  # Função Lambda
+  # ──────────────────────────────────────────────
+  FuncaoProcessarDocumentos:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Environment}"
+      CodeUri: .
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      ReservedConcurrentExecutions: 5
+      Events:
+        TriggerS3:
+          Type: S3
+          Properties:
+            Bucket: !Ref BucketDocumentos
+            Events:
+              - s3:ObjectCreated:Put
+              - s3:ObjectCreated:Post
+              - s3:ObjectCreated:Copy
+              - s3:ObjectCreated:CompleteMultipartUpload
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: suffix
+                    Value: ".json"
+
+Outputs:
+  BucketDocumentosNome:
+    Description: Nome do bucket S3
+    Value: !Ref BucketDocumentos
+  FuncaoLambdaArn:
+    Description: ARN da função Lambda
+    Value: !GetAtt FuncaoProcessarDocumentos.Arn
+  TabelaDynamoDBNome:
+    Description: Nome da tabela DynamoDB
+    Value: !Ref TabelaDocumentos

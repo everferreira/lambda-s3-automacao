@@ -1,0 +1,19 @@
+{
+  "LambdaFunctionArn": "arn:aws:lambda:us-east-1:000000000000:function:processar-documentos",
+  "Events": [
+    "s3:ObjectCreated:Put",
+    "s3:ObjectCreated:Post",
+    "s3:ObjectCreated:Copy",
+    "s3:ObjectCreated:CompleteMultipartUpload"
+  ],
+  "Filter": {
+    "Key": {
+      "FilterRules": [
+        {
+          "Name": "suffix",
+          "Value": ".json"
+        }
+      ]
+    }
+  }
+}

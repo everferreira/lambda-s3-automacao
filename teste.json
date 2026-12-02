@@ -1,0 +1,25 @@
+[
+  {
+    "id": 1,
+    "tipo": "nota_fiscal",
+    "valor": 1590.00,
+    "data": "2026-12-01",
+    "descricao": "Prestação de serviços de consultoria",
+    "metadata": {
+      "emitente": "Empresa ABC Ltda",
+      "cnpj": "12.345.678/0001-90",
+      "categoria": "servicos"
+    }
+  },
+  {
+    "id": 2,
+    "tipo": "recibo",
+    "valor": 350.50,
+    "data": "2026-12-02",
+    "descricao": "Reembolso de despesas",
+    "metadata": {
+      "emitente": "Colaborador X",
+      "categoria": "reembolso"
+    }
+  }
+]

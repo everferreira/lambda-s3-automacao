@@ -1,0 +1,8 @@
+{
+  "Variables": {
+    "DYNAMODB_TABLE": "DocumentosProcessados",
+    "BUCKET_NAME": "documentos-entrada",
+    "LOG_LEVEL": "INFO",
+    "AWS_REGION": "us-east-1"
+  }
+}
